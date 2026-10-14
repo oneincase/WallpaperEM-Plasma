@@ -1,0 +1,23 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "WallpaperEM"
+            }
+        ],
+        "Category": "",
+        "Description": "WallpaperEM 显示的动态壁纸帧（桌面图标保持可见）",
+        "Description[en]": "Live wallpaper frames produced by the WallpaperEM engine (desktop icons stay visible)",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "io.github.oneincase.wallpaperem",
+        "License": "MIT",
+        "Name": "WallpaperEM",
+        "Name[en]": "WallpaperEM",
+        "ServiceTypes": [
+            "Plasma/Wallpaper"
+        ],
+        "Version": "0.1.0",
+        "Website": "https://github.com/oneincase/WallpaperEM"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}
