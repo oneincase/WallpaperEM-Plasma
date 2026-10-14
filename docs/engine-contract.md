@@ -176,3 +176,34 @@ impl FrameExporter {
 - 本文为 v1（2026-10-14）。插件 `metadata.json` 的 `KPlugin.Version` 表示插件版本，
   与本契约版本独立；契约发生不兼容变化时，插件会**同时兼容新旧行为**
   （例如序号文件缺失时自动降级），因此引擎可以安全地先实现最小子集。
+
+## 9. 引擎侧实现状态（2026-10-14，主仓 WallpaperEM）
+
+主仓 `src-tauri/src/wallpaper/frame_export.rs` 已按本契约实现，MCP 工具
+`frame_export_start` / `frame_export_status` / `frame_export_stop` 即入口：
+
+```jsonc
+// frame_export_start
+{
+  "dir": "/dev/shm/wallpaperem", // 默认值，与插件默认配置一致
+  "fps": 20,                     // 1..=60
+  "maxWidth": 1920,
+  "windowCapture": true,         // Linux 必开，见下
+  "hideWindow": true             // 插件模式必开，见下
+}
+```
+
+实测行为（Ubuntu 24.04 + Plasma 5.27 + X11 + Xvfb/KWin，19 项端到端断言全过）：
+
+- 落盘方式与 §3.2 一致：先写 `<name>.tmp-<pid>` 再 `rename`，先帧后序号；
+  每帧算 SHA-256，**内容没变就不写盘、序号也不动**（静态画面下插件零解码）。
+- `windowCapture: true`：帧源改为**抓引擎自己的 X11 壁纸窗口**（`GetImage`）。
+  原因是 Linux/WebKitGTK 上 §6 建议的「页面 `drawImage` + `toDataURL`」返回**全黑**
+  （WebGL 画布读回失效，实测 miku 场景帧 99.96% 纯黑；同一缺陷也让既有
+  `wallpaper_screenshot` 产出全黑预览）。抓窗口则是 1280x800、平均亮度 192.4、纯黑 0%。
+- `hideWindow: true`：把引擎那扇 `_NET_WM_WINDOW_TYPE_DESKTOP` 窗口的
+  `_NET_WM_WINDOW_OPACITY` 设为 0（保持**映射**），`stop` 时改回 1.0。
+  **不要用隐藏窗口**：`windowunmap` 会让 WebKitGTK 停掉 rAF，实测 8 秒 140 帧只有 1 帧
+  变化；保持映射 + 透明则 83/83 帧都在变。
+- §6 里「插件模式与桌面窗口模式互斥」目前靠调用方约定（`hideWindow`），
+  设置面板的三选一还没做。

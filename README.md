@@ -5,7 +5,7 @@
 引擎把画面按固定契约写成「帧文件」，插件（跑在 plasmashell 内）把帧显示出来。
 因为插件和桌面图标属于**同一个桌面容器**，所以**动态壁纸和桌面图标可以同时可见**。
 
-![工作原理](docs/engine-contract.md)
+工作原理与帧契约全文：[docs/engine-contract.md](docs/engine-contract.md)
 
 ## 为什么必须做成插件（而不是继续用窗口）
 
@@ -62,7 +62,30 @@ entry，默认值就是引擎契约里推荐的默认值：
 | 兜底图 | 空 | 引擎未运行时的静态图片 |
 | 显示状态文字 | 开 | 「引擎未运行 / 已停止输出」提示 |
 
-## 引擎还没接上时怎么验证
+## 引擎已接上：用 WallpaperEM 自己的帧导出
+
+WallpaperEM（主仓）的 `frame_export` 已经实现，Engine → 插件这条路可以直接跑：
+它按本仓 [`docs/engine-contract.md`](docs/engine-contract.md) 的契约往固定路径写帧，
+**并在插件模式下把自己那扇壁纸窗口整窗透明**（壁纸交给插件画，图标层不受影响）。
+
+引擎侧开导出（MCP 工具，需要开着 WallpaperEM 并在设置里启用 MCP 服务）：
+
+```jsonc
+// frame_export_start
+{ "dir": "/dev/shm/wallpaperem", "fps": 20, "windowCapture": true, "hideWindow": true }
+// frame_export_status  → { "running": true, "hidden_windows": 1, "source": "x11-window", ... }
+// frame_export_stop    → 停止（并把窗口不透明度还原）
+```
+
+- `windowCapture: true`（Linux 必开）：从引擎自己的 X11 壁纸窗口抓帧。**不要**依赖默认的
+  页面自抓帧 —— 在 Linux/WebKitGTK 上 `drawImage(webglCanvas)` + `toDataURL` 读回的是**全黑**
+  （同一时刻屏幕上的桌面有内容且在变），这条路的产物在插件里只会是一张黑壁纸。
+- `hideWindow: true`（插件模式必开）：把引擎那扇 `_NET_WM_WINDOW_TYPE_DESKTOP` 窗口的
+  `_NET_WM_WINDOW_OPACITY` 设为 0。**不能改成隐藏窗口**：`xdotool windowunmap` 之后
+  WebKitGTK 会停掉 rAF，实测 8 秒里 140 帧只有 1 帧变化；保持映射 + 透明则 83/83 全在变。
+  停止导出时引擎会把不透明度改回 1.0。
+
+## 怎么验证（不依赖引擎）
 
 本仓库自带一个参考实现「帧泵」，按契约写帧（含原子替换与序号文件）：
 
@@ -108,10 +131,10 @@ bash scripts/uninstall.sh
 | **在真实 plasmashell 里被选为壁纸、帧画到桌面** | ✅ | `scripts/plasma-real-test.sh`：18 项断言全过（Plasma 5.27.11 真实会话 `:0`）；截图 [docs/evidence/real-plasma/](docs/evidence/real-plasma/) |
 | **壁纸不遮盖桌面图标 / 面板** | ✅ | 同上，非背景像素掩码逐像素差异 = 0；`plug.png` 里 `desktop.ini` 图标可见 |
 | 序号驱动换帧（真桌面） | ✅ | 同上，帧换纯青后青色占比 0.9342 / 洋红降到 0.0039 |
-| 引擎↔插件契约长期运行（真引擎） | ⛔ | 目前用帧泵代跑；引擎的 `frame_export` 模块尚未实现 |
+| 引擎↔插件契约长期运行（真引擎） | 🟡 | 真引擎（主仓 `frame_export`）在 Xvfb+KWin 上跑通：帧 8 秒内 md5 变化、非黑占比 1.000、序号持续增长（主仓 `scripts/kde-frame-export-check.sh`，19 项断言）；**小时级长跑与内存/CPU 观察仍未做** |
 | 每虚拟桌面不同壁纸 | ⛔ 上游不支持 | Plasma bug 341143；插件是按 containment 实例化的 |
 | 多物理屏按屏幕分帧 | ⛔ 未实测 | `%SCREEN%` 已实现并在 `verify.sh` 里验证过替换，但无多屏机器实测 |
-| 与引擎的自动化接入（`frame_export` 模块） | ⛔ 未实现 | 契约见 docs/engine-contract.md §6，属引擎仓的后续工作 |
+| 与引擎的自动化接入（`frame_export` 模块） | ✅ | 主仓已实现 `frame_export_start/status/stop` 三个 MCP 工具（`windowCapture` + `hideWindow`），端到端 19 项断言全过；应用内一键启用（图形界面按钮）仍**未做**，目前走 MCP 调用 |
 
 ## 目录结构
 
